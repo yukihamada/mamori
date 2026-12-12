@@ -6,6 +6,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agent"))
 import mamori_guard as g  # noqa: E402
@@ -35,6 +36,10 @@ class Fake(g.System):
                 return rc, out
         return 1, ""
 
+    def run_split(self, cmd, timeout=60):
+        rc, out = self.run(cmd, timeout)
+        return rc, out, ""
+
     def ps(self, script, timeout=120):
         return self.run(["powershell", script])
 
@@ -56,6 +61,32 @@ class Fake(g.System):
 
 def by_id(rep):
     return {x["id"]: x for x in rep["findings"]}
+
+
+def test_brew_stderr_is_not_package_inventory():
+    s = g.System()
+    s.os = "darwin"
+    warn = "Warning: Calling `postflight` is deprecated!\nReport this issue to the example tap:\n"
+    formula = {"manager": "brew", "id": "test-brotli"}
+
+    def brew_run(cmd, **kwargs):
+        if "--json=v2" in cmd:
+            out = json.dumps({"formulae": [{"homepage": "https://github.com/google/brotli"}]})
+        else:
+            out = "firefox 150.0\n" if "--cask" in cmd else "test-brotli 1.2.1\n"
+        return g.subprocess.CompletedProcess(cmd, 0, out, warn)
+
+    with patch.object(s, "which", return_value="/usr/bin/brew"), \
+            patch.object(s, "is_admin", return_value=False), patch.object(Path, "glob", return_value=[]), \
+            patch.object(g.subprocess, "run", brew_run), patch.object(g, "_VENDOR_CACHE", {}):
+        inventory = [(x["id"], x["version"]) for x in g.installed_software(s)]
+        assert inventory == [("test-brotli", "1.2.1"), ("firefox", "150.0")], inventory
+        assert g._software_vendor(s, formula) == "google"
+        assert s.run(["brew", "list", "--cask"]) == (0, "firefox 150.0\n" + warn)
+        with patch.object(g.subprocess, "run", return_value=g.subprocess.CompletedProcess([], 1, "", warn)):
+            assert g.installed_software(s) == []
+        with patch.object(g.subprocess, "run", return_value=g.subprocess.CompletedProcess([], 0, "{", warn)):
+            assert g._software_vendor(s, {**formula, "id": "test-broken-json"}) == ""
 
 
 WIN_WEAK = [
