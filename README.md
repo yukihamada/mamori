@@ -150,6 +150,24 @@ iwr -Headers @{'X-Mamori-Key'=$env:MAMORI_KEY} https://mamori.teai.io/kit.tar.gz
 - 戻す: `sudo python3 agent/mamori_guard.py rollback`（変更は journal.jsonl に元に戻す手順つきで記録）
 - 止める: `... uninstall`　先手（Sente）を使っている場合、`guard.sh` が Mamori スキルも入れるので「守りを固めて」で呼べます
 
+#### Mamori Guard を最新版に保つ
+
+**脅威情報の更新と、点検エンジンの更新は別です。** 点検はハブから脅威情報を取得しますが、標準の定期点検はインストール時にコピーした Guard を実行します。新しい脅威情報が表示されても、Guard 本体が更新されたとは限りません。
+
+1. 参加者キーで[公式キット](https://mamori.teai.io/kit.tar.gz)を取得し、作業用の別フォルダーに展開します。Mac アプリに同梱されたエンジンを使っている場合は、[最新版のアプリ](https://mamori.teai.io/MamoriBar.zip)を取得します。
+2. キットから導入した環境では、新しいフォルダーの `agent/mamori_guard.py` を指定して、導入時と同じユーザー・権限で `install` を実行します（例: macOS / Linux の管理者導入なら `sudo python3 agent/mamori_guard.py install --hour 9`）。時刻や `--level` を変更している場合は同じ設定を渡します。`MAMORI_STATE_DIR` を指定して導入した場合は、更新時も実行ユーザーの環境で同じ値を指定します。Windows は導入時と同じ権限の PowerShell で `py .\agent\mamori_guard.py install --hour 9` を実行します。
+3. 登録先と時刻が想定どおりかを確認し、定期ジョブが参照する `mamori_guard.py` で `scan --json` を実行します。`intel: "live"` は脅威情報をハブから取得できた印です。`cache` は前回保存分、`none` は利用できる情報がないことを示します。エンジン自体の更新は、定期ジョブが使うファイルと新しいキットのファイルが一致することで確認します。
+
+   例: 管理者権限で導入した macOS で、新しいキットのルートから確認する場合:
+
+   ```bash
+   sudo launchctl print system/io.teai.mamori.guard
+   sudo cmp '/Library/Application Support/Mamori/mamori_guard.py' agent/mamori_guard.py
+   sudo /usr/bin/python3 '/Library/Application Support/Mamori/mamori_guard.py' scan --json
+   ```
+
+端末ごとに更新を自動化する場合は、標準インストールとは別の設定です。配布元の確認、現行ファイルの退避、更新後の点検を含め、確認に失敗したときは現行版を使い続けるようにしてください。
+
 ### 参加者キーの確認と共有
 ```bash
 export MAMORI_KEY=<組織専用キー>
