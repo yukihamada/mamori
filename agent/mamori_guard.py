@@ -64,16 +64,20 @@ class System:
         return shutil.which(name, path=self.env.get("PATH"))
 
     def run(self, cmd: list[str], timeout: int = 60) -> tuple[int, str]:
+        rc, out, err = self.run_split(cmd, timeout)
+        return rc, out + err
+
+    def run_split(self, cmd: list[str], timeout: int = 60) -> tuple[int, str, str]:
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
                                env=self.env, encoding="utf-8", errors="replace")
-            return r.returncode, (r.stdout or "") + (r.stderr or "")
+            return r.returncode, r.stdout or "", r.stderr or ""
         except FileNotFoundError:
-            return 127, f"not found: {cmd[0]}"
+            return 127, "", f"not found: {cmd[0]}"
         except subprocess.TimeoutExpired:
-            return 124, f"timeout: {' '.join(cmd)[:80]}"
+            return 124, "", f"timeout: {' '.join(cmd)[:80]}"
         except Exception as e:  # noqa: BLE001 - 点検は止めずに unknown として扱う
-            return 1, f"error: {e}"
+            return 1, "", f"error: {e}"
 
     def ps(self, script: str, timeout: int = 120) -> tuple[int, str]:
         return self.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
@@ -616,7 +620,9 @@ def _brew(s: System, args: list[str]) -> tuple[int, str]:
     env_backup = s.env.get("HOMEBREW_NO_AUTO_UPDATE")
     s.env["HOMEBREW_NO_AUTO_UPDATE"] = "1"
     try:
-        return s.run(_brew_cmd(s, args), 120)
+        # list/info are machine-readable; Homebrew diagnostics are not part of either format.
+        rc, out, _ = s.run_split(_brew_cmd(s, args), 120)
+        return rc, out
     finally:
         if env_backup is None:
             s.env.pop("HOMEBREW_NO_AUTO_UPDATE", None)
