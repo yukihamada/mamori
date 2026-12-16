@@ -10,11 +10,13 @@ Run: python3 tests/test_invite.py
 from __future__ import annotations
 
 import http.cookiejar
+import io
 import json
 import os
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -32,7 +34,7 @@ GOOD, LATER_REVOKED = "mk_" + "a" * 48, "mk_" + "b" * 48
 GATED = ["/kit.tar.gz", "/install.sh", "/install.ps1", "/start", "/intel", "/docs/keys",
          "/media/zz-invite-test.mp4", "/api/latest", "/api/stix", "/api/stats", "/api/observations",
          "/api/refresh-status", "/api/sample-report", "/api", "/about", "/agent", "/status", "/my",
-         "/post", "/newsletter", "/MamoriBar.zip"]
+          "/post", "/newsletter", "/MamoriBar.zip", "/blog", "/blog/mamori-guard-homebrew-2026-12"]
 PUBLIC = ["/healthz", "/terms", "/robots.txt", "/account"]
 
 
@@ -127,12 +129,32 @@ def main() -> int:
         check("偽のクッキーは401", st == 401, f"HTTP {st}")
 
         # --- 有効なキー --------------------------------------------------------
+        article = "/blog/mamori-guard-homebrew-2026-12"
+        st, _, body = req(base + "/")
+        check("公開トップ: 更新案内と参加者向け記事へのリンク", st == 200 and article.encode() in body)
+        st, _, body = req(base + article)
+        check("記事本文: キーなしは非公開", st == 401 and b"<code>unchanged</code>" not in body)
+        st, _, _ = req(base + article, method="HEAD")
+        check("記事のHEAD: キーなしは401", st == 401)
+        st, _, body = req(base + "/blog", key=GOOD)
+        check("ブログ一覧: 記事へのリンク", st == 200 and article.encode() in body)
+        st, h, body = req(base + article, key=GOOD)
+        check("記事: 更新内容とキットへのリンクを表示", st == 200 and b"<code>unchanged</code>" in body
+              and b'href="/kit.tar.gz"' in body and h.get("Cache-Control") == "no-store")
+        st, _, _ = req(base + article, key=GOOD, method="HEAD")
+        check("記事のHEAD: 有効なキーで200", st == 200)
+        st, _, _ = req(base + "/blog/not-found", key=GOOD)
+        check("存在しない記事は404", st == 404)
         for p in ["/kit.tar.gz", "/start", "/intel", "/docs/keys", "/media/zz-invite-test.mp4", "/api/latest",
                   "/api/stix", "/api/refresh-status", "/install.sh", "/"]:
             st, h, body = req(base + p, key=GOOD)
             check(f"{p}: 有効なキー（ヘッダー）で200", st == 200, f"HTTP {st} {body[:120]!r}")
         st, h, body = req(base + "/kit.tar.gz", key=GOOD)
         check("キット: 有効なキーで tar.gz が届く", h.get("Content-Type") == "application/gzip" and body[:2] == b"\x1f\x8b")
+        with tarfile.open(fileobj=io.BytesIO(body), mode="r:gz") as kit:
+            guard = kit.extractfile("mamori/agent/mamori_guard.py")
+            check("キット: 更新済みGuardと一致", guard is not None and
+                  guard.read() == (ROOT / "agent/mamori_guard.py").read_bytes())
         st, _, _ = req(base + "/kit.tar.gz", key=self_key)
         check("セルフサービスの鍵でも200", st == 200, f"HTTP {st}")
 

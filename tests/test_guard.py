@@ -6,6 +6,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agent"))
@@ -437,6 +438,47 @@ def test_intel_vendor_disambiguates_same_product_name():
     s = FakeNVD("darwin", answers, {"CVE-2026-111497": nvd}, tools={"brew"})
     sw, _ = g.match_intel(s, BROTLI_INTEL, g.installed_software(s))
     assert sw == [], sw
+
+
+def test_brew_inventory_ignores_stderr_and_preserves_env():
+    s = g.System()
+    s.os = "darwin"
+    s.env["HOMEBREW_NO_AUTO_UPDATE"] = "0"
+    responses = [SimpleNamespace(returncode=0, stdout="brotli 1.2.1\n", stderr=""),
+                 SimpleNamespace(returncode=0, stdout="koe 1.0\n",
+                                 stderr="Warning: deprecated!\nReport this issue to the tap:\n")]
+    with patch.object(s, "which", return_value="/opt/homebrew/bin/brew"), \
+         patch.object(s, "is_admin", return_value=False), \
+         patch.object(g.subprocess, "run", side_effect=responses):
+        items = [x for x in g.installed_software(s) if x["manager"] in ("brew", "cask")]
+    assert [(x["name"], x["id"]) for x in items] == [("brotli", "brotli"), ("koe", "koe")]
+    assert s.env["HOMEBREW_NO_AUTO_UPDATE"] == "0"
+
+
+def test_brew_update_journal_distinguishes_unchanged_from_fixed_and_failed():
+    hit = {"id": "brotli", "name": "brotli", "version": "1.2.1", "manager": "brew",
+           "advisories": [{"id": "CVE-test"}]}
+    for code, output, expected in [
+        (0, "Homebrew notice\nWarning: brotli 1.2.1 already installed\n", "unchanged"),
+        (0, "==> Upgrading brotli\nWarning: other 1.2.1 already installed\n", "fixed"),
+        (1, "Warning: brotli 1.2.1 already installed\nError: failed", "failed"),
+    ]:
+        cmd = "brew upgrade --formula brotli"
+        s = Fake("darwin", [(cmd, code, output)], admin=False, tools={"brew"})
+        rep = {"findings": g.intel_findings(s, [hit], [])}
+        with tempfile.TemporaryDirectory() as tmp:
+            sd = Path(tmp)
+            results = g.apply(s, rep, sd, auto=True, approve=set(), dry=False)
+            assert results[0]["result"] == expected
+            assert json.loads((sd / "journal.jsonl").read_text())["result"] == expected
+        assert s.calls == [f"/usr/bin/{cmd}"]
+
+
+def test_brew_root_disables_auto_update_in_target_user_environment():
+    s = Fake("darwin", [], tools={"brew"})
+    with patch.object(g, "_brew_owner", return_value="brew-owner"):
+        assert g._brew_cmd(s, ["list"]) == [
+            "sudo", "-u", "brew-owner", "-H", "/usr/bin/env", "HOMEBREW_NO_AUTO_UPDATE=1", "/usr/bin/brew", "list"]
 
 
 def test_version_compare_helper():
