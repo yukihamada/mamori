@@ -1,0 +1,19 @@
+<p><a href="/blog">← ブログ一覧</a></p>
+<article>
+  <h1>__TITLE__</h1>
+  <p class="muted"><time datetime="2026-12-16">2026年12月16日</time> · Mamori Guard</p>
+  <p>macOSのHomebrew点検で、ソフト一覧に警告文が混ざる問題を修正しました。また、すでに対象バージョンが入っていて何も変わらなかった場合は、対応履歴に <code>unchanged</code> と記録します。</p>
+
+  <h2>運用履歴から分かったこと</h2>
+  <p>検証用Mac 1台の53日分の記録を振り返ると、ソフトウェアの変更を確認できた対応は4件でした。一方、変更のなかったBrotliの処理50件が <code>fixed</code> と記録され、実在しないHomebrew Caskへの更新試行が25件ありました。</p>
+  <ul>
+    <li><strong>警告はソフト一覧に入れない。</strong> Homebrewが標準出力に返す一覧を使い、標準エラー出力の警告を除外します。</li>
+    <li><strong>変更なしを区別する。</strong> Homebrewが対象を「インストール済み」と返した場合は <code>unchanged</code>、エラーで終了した場合は <code>failed</code> と記録します。</li>
+  </ul>
+
+  <h2>確認したこと</h2>
+  <p>修正版を入れたMacでHomebrew一覧を読み取り、警告文に由来する項目がないことを確認しました。過去のBrotli出力50件を修正版に通すと、すべて <code>unchanged</code> になりました。この確認ではソフトの更新を実行していません。</p>
+
+  <h2>利用中の方へ</h2>
+  <p>既存の端末へは自動配布されません。キットから導入した方は<a href="/kit.tar.gz">最新版の公式キット</a>を取得し、<a href="https://github.com/yukihamada/mamori#mamori-guard-を最新版に保つ">READMEのGuard更新手順</a>に従ってください。既存の対応履歴はそのまま残り、更新後の処理から新しい区分で記録されます。</p>
+</article>

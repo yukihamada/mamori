@@ -612,7 +612,7 @@ def _brew_cmd(s: System, args: list[str]) -> list[str]:
     if s.is_admin():  # Homebrew は root で動かせないので持ち主として実行
         owner = _brew_owner(s)
         if owner and owner != "root":
-            return ["sudo", "-u", owner, "-H", b] + args
+            return ["sudo", "-u", owner, "-H", "/usr/bin/env", "HOMEBREW_NO_AUTO_UPDATE=1", b] + args
     return [b] + args
 
 
@@ -626,6 +626,8 @@ def _brew(s: System, args: list[str]) -> tuple[int, str]:
     finally:
         if env_backup is None:
             s.env.pop("HOMEBREW_NO_AUTO_UPDATE", None)
+        else:
+            s.env["HOMEBREW_NO_AUTO_UPDATE"] = env_backup
 
 
 def _norm(t: str) -> str:
@@ -798,8 +800,8 @@ def intel_findings(s: System, sw_hits: list[dict], os_hits: list[dict]) -> list[
         mgr = h["manager"]
         fix: list = []
         if mgr in ("brew", "cask"):
-            fix = [{"cmd": _brew_cmd(s, ["upgrade"] + (["--cask"] if mgr == "cask" else []) + [h["id"]]),
-                    "env": {"HOMEBREW_NO_AUTO_UPDATE": "1"}, "admin": False}]
+            fix = [{"cmd": _brew_cmd(s, ["upgrade", "--cask" if mgr == "cask" else "--formula", h["id"]]),
+                    "brew_target": h["id"], "env": {"HOMEBREW_NO_AUTO_UPDATE": "1"}, "admin": False}]
         elif mgr == "apt":
             fix = [C("apt-get", "update"),
                    {"cmd": ["apt-get", "install", "-y", "--only-upgrade", h["id"]],
@@ -1084,19 +1086,19 @@ def _now() -> str:
 # --------------------------------------------------------------------------
 # 適用・巻き戻し
 # --------------------------------------------------------------------------
-def run_step(s: System, step: dict) -> tuple[bool, str]:
+def run_step(s: System, step: dict) -> tuple[str, str]:
     if "write" in step:
         s.write(step["write"], step["content"])
-        return True, f"wrote {step['write']}"
+        return "fixed", f"wrote {step['write']}"
     if "rm" in step:
         s.remove(step["rm"])
-        return True, f"removed {step['rm']}"
+        return "fixed", f"removed {step['rm']}"
     if "restore" in step:
         if step.get("content") is None:
             s.remove(step["restore"])
         else:
             s.write(step["restore"], step["content"])
-        return True, f"restored {step['restore']}"
+        return "fixed", f"restored {step['restore']}"
     saved = {}
     for k, v in (step.get("env") or {}).items():
         saved[k] = s.env.get(k)
@@ -1118,8 +1120,14 @@ def run_step(s: System, step: dict) -> tuple[bool, str]:
             ln.strip() == e or ln.strip().replace("prohibit-password", "without-password") == e
             for ln in low.splitlines())]
         if miss:
-            return False, "反映されていません: " + ", ".join(miss)
-    return rc == 0, out.strip()[-400:]
+            return "failed", "反映されていません: " + ", ".join(miss)
+    target = step.get("brew_target")
+    if rc == 0 and target:
+        names = "|".join(map(re.escape, (target, target.rsplit("/", 1)[-1])))
+        already = rf"^Warning: (?:{names})(?: \([^\n]+\)| \S+)? already installed[.!]?\s*$"
+        if re.search(already, out, re.MULTILINE):
+            return "unchanged", out.strip()[-400:]
+    return ("fixed" if rc == 0 else "failed"), out.strip()[-400:]
 
 
 def apply(s: System, report: dict, sd: Path, auto: bool, approve: set[str], dry: bool) -> list[dict]:
@@ -1140,18 +1148,20 @@ def apply(s: System, report: dict, sd: Path, auto: bool, approve: set[str], dry:
         if dry:
             results.append({"id": x["id"], "result": "dry-run", "steps": x["fix"]})
             continue
-        ok, log = True, []
+        result, log = "unchanged", []
         for st in x["fix"]:
-            good, out = run_step(s, st)
+            status, out = run_step(s, st)
             log.append(out)
-            if not good:
-                ok = False
+            if status == "failed":
+                result = "failed"
                 break
-        if not ok and x["undo"]:  # 途中で失敗したら元に戻す
+            if status == "fixed":
+                result = "fixed"
+        if result == "failed" and x["undo"]:  # 途中で失敗したら元に戻す
             for st in x["undo"]:
                 log.append("undo: " + run_step(s, st)[1][:120])
         rec = {"run": run_id, "time": _now(), "id": x["id"], "title": x["title"],
-               "result": "fixed" if ok else "failed", "undo": x["undo"], "log": log[-3:]}
+               "result": result, "undo": x["undo"], "log": log[-3:]}
         results.append(rec)
         try:
             sd.mkdir(parents=True, exist_ok=True)
@@ -1177,7 +1187,7 @@ def rollback(s: System, sd: Path, run_id: str | None, only: str | None) -> list[
         if not r.get("undo"):
             out.append({"id": r["id"], "result": "no-undo（更新の取り消しはできません）"})
             continue
-        ok = all(run_step(s, st)[0] for st in r["undo"])
+        ok = all(run_step(s, st)[0] != "failed" for st in r["undo"])
         out.append({"id": r["id"], "result": "rolled-back" if ok else "failed"})
         if ok:
             r["rolled_back"] = _now()
@@ -1296,6 +1306,8 @@ def render(report: dict, results: list[dict] | None = None) -> str:
         lines.append("— 今回の対応 —" if results else "— 自動で直す項目はありませんでした —")
         for r in results:
             lines.append(f"  {r['id']}: {r['result']}")
+        if any(r["result"] == "unchanged" for r in results):
+            lines.append("  ※ unchanged は更新済みなどで変更がなかった項目です")
         if any(r["result"] == "needs-admin" for r in results):
             lines.append("  ※ needs-admin は管理者権限（sudo / 管理者として実行）で再実行すると直せます")
     weak_confirm = [x["id"] for x in report["findings"] if x["status"] == "weak" and x["tier"] == CONFIRM]

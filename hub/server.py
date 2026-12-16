@@ -164,6 +164,9 @@ def org_hash(org: str) -> str:
 INVITE_ONLY = os.environ.get("MAMORI_INVITE_ONLY", "1") != "0"
 INVITE_SINCE = "2026-11-10"
 CONTACT_URL = "https://teai.io/contact"
+GUARD_UPDATE_PATH = "/blog/mamori-guard-homebrew-2026-12"
+GUARD_UPDATE_TITLE = "Mamori Guard：Homebrew更新の誤検出と実績集計を改善"
+GUARD_UPDATE_SUMMARY = "Homebrewの警告文をソフト一覧から除外し、更新済みの項目を変更なしとして記録します。"
 PUBLIC_PATHS = {"/healthz", "/terms", "/robots.txt", "/enter", "/account", "/account/verify",
                 "/newsletter/unsub"}
 MEMBER_COOKIE = "mamori_m"
@@ -225,6 +228,8 @@ button{{margin-top:.8rem;padding:.6rem 1.2rem;font-size:1rem;border:0;border-rad
 <input type="hidden" name="next" value="{_esc(next_path)}">
 <button type="submit">入る</button>
 <p class="muted">コマンドやAPIからは <code>X-Mamori-Key</code> ヘッダーでキーを渡してください。</p></form>
+<section aria-labelledby="latest-update"><h2 id="latest-update">Mamori Guardの更新</h2>
+<p>{GUARD_UPDATE_SUMMARY} <a href="{GUARD_UPDATE_PATH}">更新の詳細（参加者向け）</a></p></section>
 <p class="muted" lang="en">Mamori is now invite-only. To request access, contact us at {CONTACT_URL}.</p>
 </main></body></html>""".encode()
 
@@ -598,6 +603,7 @@ footer a{margin:0 .5rem}
 <h1>うちの製品、<br>今狙われてる？</h1>
 <p class="tag">登録不要・30秒で確認。CISA KEV／JPCERT/CC の最新情報から、自社に関係ある脅威を先頭に集めます。</p>
 <p class="lead">Mamoriは、最新の攻撃情報・脆弱性情報を6時間ごとに自動収集し、自社環境への影響を照合、対策の下書きまで出すセキュリティエージェントです。まずは下のチェックボックスで、使っている製品を選ぶだけ。キー・登録は不要です。</p>
+<p class="lead">__GUARD_UPDATE_SUMMARY__ <a href="__GUARD_UPDATE_PATH__">Mamori Guardの更新を読む</a></p>
 
 <div class="check-card" id="threat-check">
 <p class="check-title">🔍 自社に関係ある脅威チェック（キー不要）</p>
@@ -749,7 +755,7 @@ td,th{border-bottom:1px solid var(--border);padding:.55rem .4rem;text-align:left
 """
 
 NAV = """<header class="top"><a class="brand" href="/">🛡 守 <span>Mamori</span></a>
-<nav class="top"><a href="/intel">脅威一覧</a><a href="/newsletter">メルマガ</a><a href="/my">マイページ</a><a href="/post">共有する</a><a href="/api">API</a><a href="/status">ステータス</a><a href="/about">仕組み</a><a href="/agent">エージェント</a><a href="/start">参加ガイド</a><a href="/account">鍵の発行</a></nav></header>"""
+<nav class="top"><a href="/intel">脅威一覧</a><a href="/blog">ブログ</a><a href="/newsletter">メルマガ</a><a href="/my">マイページ</a><a href="/post">共有する</a><a href="/api">API</a><a href="/status">ステータス</a><a href="/about">仕組み</a><a href="/agent">エージェント</a><a href="/start">参加ガイド</a><a href="/account">鍵の発行</a></nav></header>"""
 
 
 def render_my(caller, key: str) -> bytes:
@@ -994,6 +1000,19 @@ def render_status() -> bytes:
 <ul><li>CISA KEV（悪用確認済み脆弱性カタログ）</li><li>JPCERT/CC 注意喚起</li><li>JPCERT/CC Weekly Report</li></ul>
 <p class="muted">機械向け: <code>GET /healthz</code> ・ <code>GET /api/refresh-status</code>（JSON）</p></div>"""
     return _shell("ステータス — 守 Mamori", body)
+
+
+def render_blog() -> bytes:
+    return _shell("ブログ — 守 Mamori", f"""<h1>Mamoriブログ</h1>
+<p class="muted">Mamoriの開発と運用から分かったことをお届けします。</p>
+<article class="card"><h2><a href="{GUARD_UPDATE_PATH}">{GUARD_UPDATE_TITLE}</a></h2>
+<p class="muted"><time datetime="2026-12-16">2026年12月16日</time></p>
+<p>{GUARD_UPDATE_SUMMARY}</p></article>""")
+
+
+def render_guard_update() -> bytes:
+    body = (Path(__file__).resolve().parent / "pages" / "guard-homebrew-update.html").read_text(encoding="utf-8")
+    return _shell(GUARD_UPDATE_TITLE + " — 守 Mamori", body.replace("__TITLE__", GUARD_UPDATE_TITLE))
 
 
 def _shell(title: str, body: str) -> bytes:
@@ -1369,7 +1388,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(f.stat().st_size))
             self.end_headers()
             return
-        self.send_response(200 if path in ("/", "/healthz", "/terms", "/robots.txt", "/enter", "/install.sh", "/install.ps1", "/start", "/intel", "/my", "/post", "/api", "/status", "/about", "/agent", "/newsletter") else 404)
+        self.send_response(200 if path in ("/", "/healthz", "/terms", "/robots.txt", "/enter", "/install.sh", "/install.ps1", "/start", "/intel", "/my", "/post", "/api", "/status", "/about", "/agent", "/newsletter", "/blog", GUARD_UPDATE_PATH) else 404)
         self.end_headers()
 
     def _caller(self) -> dict | None:
@@ -1436,7 +1455,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, b"User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8")
         if path == "/":
             stats = _stats()
-            html = LANDING.replace("__STATS_HTML__",
+            html = LANDING.replace("__GUARD_UPDATE_SUMMARY__", GUARD_UPDATE_SUMMARY).replace(
+                "__GUARD_UPDATE_PATH__", GUARD_UPDATE_PATH).replace("__STATS_HTML__",
                 f'<div class="stat"><b>{stats["participants"]}</b><span>参加組織</span></div>'
                 f'<div class="stat"><b>{stats["observations_shared"]}</b><span>共有された観測</span></div>'
                 f'<div class="stat"><b>{stats["intel_objects"]}</b><span>公開インテル件数</span></div>'
@@ -1563,6 +1583,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, render_about(), "text/html; charset=utf-8")
         elif path == "/agent":
             self._send(200, render_agent(), "text/html; charset=utf-8")
+        elif path == "/blog":
+            self._html(200, render_blog())
+        elif path == GUARD_UPDATE_PATH:
+            self._html(200, render_guard_update())
         else:
             self._json(404, {"error": "not found"})
 
