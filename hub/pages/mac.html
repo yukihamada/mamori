@@ -85,27 +85,37 @@
         <h2 id="report-title">点検結果の見本</h2>
         <dl>
           <div><dt>ファイアウォール <span class="status">要確認</span></dt><dd>無効でした。チームの設定方針を確認してから有効化を検討。</dd></div>
-          <div><dt>Homebrewのソフト <span class="status">該当なし</span></dt><dd>今回照合した脅威情報では、該当する項目は見つかりませんでした。</dd></div>
+          <div><dt>Homebrewのソフト <span class="status">該当なし</span></dt><dd>今回の注意情報の対象に当てはまるソフトは見つかりませんでした。</dd></div>
           <div><dt>FileVault <span class="status">設定済み</span></dt><dd>ディスクの暗号化が有効でした。</dd></div>
         </dl>
-        <p class="report-note">「該当なし」は照合した情報の範囲での結果です。</p>
+        <p class="report-note">「該当なし」は、今回照らし合わせた情報の範囲での結果です。</p>
       </figure>
     </div>
+    <section class="section" aria-labelledby="how-title"><div class="wrap">
+      <p class="eyebrow">Mamoriの仕組み</p>
+      <h2 id="how-title">注意情報はサーバーから。点検はあなたのMacで。</h2>
+      <ol class="steps">
+        <li><span class="num" aria-hidden="true">01 /</span><h3>注意情報を集める</h3><p>Mamoriのサーバーは、米国のCISAや日本のJPCERT/CCが公開する、ソフトの弱点や実際に悪用された事例の情報を集めます。</p></li>
+        <li><span class="num" aria-hidden="true">02 /</span><h3>手元のMacで照らし合わせる</h3><p>Mamoriの点検ツールは、Homebrewで入れたソフトの名前とバージョンを見て、注意情報の対象に当てはまるか確認します。ファイアウォールやディスクの暗号化も、そのMacで点検します。</p></li>
+        <li><span class="num" aria-hidden="true">03 /</span><h3>見直す項目を表示する</h3><p>結果を手元で確認し、チームや取引先への説明に役立てられます。点検だけなら、ソフト一覧や点検結果はサーバーに送らず、設定やソフトも変更しません。</p></li>
+      </ol>
+      <p class="intro">最新の注意情報を取得できない場合は、保存済みの情報を使います。保存分もない場合は、Macの設定を点検できますが、注意情報とソフトを照らし合わせることはできません。</p>
+    </div></section>
     <section class="section" aria-labelledby="steps-title"><div class="wrap">
       <p class="eyebrow">使い始め方</p>
       <h2 id="steps-title">まず、自分のMac 1台から。</h2>
       <ol class="steps">
         <li><span class="num" aria-hidden="true">01 /</span><h3>参加を相談する</h3><p>Macの台数の目安と、確認したいことをお知らせください。</p></li>
-        <li><span class="num" aria-hidden="true">02 /</span><h3>点検だけ試す</h3><p>招待後に届く参加者キーで、<a href="/start">導入ガイド</a>と<a href="/kit.tar.gz">公式配布キット</a>を開けます。設定を変えずに試すには、キット内の「Mamori Guard」の点検モードを使います。</p></li>
+        <li><span class="num" aria-hidden="true">02 /</span><h3>点検だけ試す</h3><p>招待後に届く参加者キーで、<a href="/start">導入ガイド</a>と<a href="/kit.tar.gz">公式配布キット</a>を開けます。設定を変えずに試すには、展開したキットのフォルダから <code>python3 agent/mamori_guard.py scan</code> を実行します。</p></li>
         <li><span class="num" aria-hidden="true">03 /</span><h3>結果を見て決める</h3><p>確認が必要な箇所を見て、何を見直すかチームで決めます。点検結果は取引先への説明を準備する材料にもなります。</p></li>
       </ol>
     </div></section>
     <section class="section" aria-labelledby="faq-title"><div class="wrap">
       <h2 id="faq-title">よくある質問</h2>
       <div class="faq">
-        <details><summary>点検するだけで設定やソフトが変わりますか？</summary><p>点検のみでは変わりません。設定やソフトを変更する修正モードや、定期実行の設定は別の操作です。</p></details>
-        <details><summary>「該当なし」なら安全ですか？</summary><p>今回確認した項目や照合した情報の範囲で該当がなかった、という意味です。端末全体の安全性や取引先の監査への適合を証明するものではありません。</p></details>
-        <details><summary>ソフト一覧はサーバーに送られますか？</summary><p>Guardの点検は端末で行います。脅威情報は取得しますが、点検モードはソフト一覧や点検結果を送信しません。観測をハブに共有する機能は別です。</p></details>
+        <details><summary>点検するだけで設定やソフトが変わりますか？</summary><p><code>scan</code>（点検だけ）では変わりません。導入スクリプトの通常実行や修正機能は、設定やソフトを変更する場合があります。</p></details>
+        <details><summary>「該当なし」なら安全ですか？</summary><p>今回確認した項目や照らし合わせた情報の範囲で、当てはまるものがなかったという意味です。端末全体の安全性や取引先の監査への適合を証明するものではありません。</p></details>
+        <details><summary>ソフト一覧はサーバーに送られますか？</summary><p>点検ツールは注意情報を取得しますが、<code>scan</code>（点検だけ）ではソフト一覧や点検結果を送信しません。観測を共有する機能は別です。</p></details>
       </div>
     </div></section>
     <section class="section" id="contact" tabindex="-1" aria-labelledby="contact-title"><div class="wrap contact">
