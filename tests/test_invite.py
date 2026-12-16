@@ -107,6 +107,17 @@ def main() -> int:
         st, h, body = req(base + "/")
         check("/: キーなしは招待制の案内（200）", st == 200 and "招待制になりました" in body.decode()
               and "teai.io/contact" in body.decode() and "kit.tar.gz" not in body.decode(), body[:300].decode("utf-8", "replace"))
+        check("公開トップ: Mac点検LPへのリンク", b'href="/mac"' in body)
+        st, h, body = req(base + "/mac")
+        check("Mac点検LP: 架空の見本と導線をキーなしで表示", st == 200 and "架空の見本" in body.decode()
+              and b'href="https://teai.io/contact"' in body and b'href="/start"' in body
+              and h.get("Content-Security-Policy") and not h.get("Set-Cookie"))
+        head_status, head_headers, head_body = req(base + "/mac", method="HEAD")
+        check("Mac点検LP: HEADは同じメタデータで本文なし", head_status == 200 and not head_body
+              and head_headers.get("Content-Length") == str(len(body))
+              and head_headers.get("Content-Type") == h.get("Content-Type"))
+        st, _, body = req(base + "/robots.txt")
+        check("robots.txt: Mac点検LPだけクロールを許可", st == 200 and b"Allow: /mac$\nDisallow: /\n" in body)
         for p in GATED:
             st, h, body = req(base + p)
             text = body.decode("utf-8", "replace")
