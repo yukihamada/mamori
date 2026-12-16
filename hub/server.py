@@ -157,18 +157,20 @@ def org_hash(org: str) -> str:
 
 # --- 招待制（2026-11-10〜） ---------------------------------------------------
 # 守り方・道具・観測を知られないよう、ハブの中身は参加者キーを持つ人にだけ見せる。
-# 誰でも見られるのは: 招待制の案内・死活確認・利用規約・配信停止・既存アカウントのログインだけ。
+# 公開するのは招待制の案内・Macの紹介・死活確認・利用規約・配信停止・既存アカウントのログイン。
 # キーの渡し方: ヘッダー X-Mamori-Key（API/コマンド）／ブラウザは ?k= か /enter で
 # 12時間だけ有効な署名つきクッキー（中身はキーのハッシュ＋期限。キー本体は入れない）。
 # キーはどこにもログしない（log_message は無効化済み）。
 INVITE_ONLY = os.environ.get("MAMORI_INVITE_ONLY", "1") != "0"
 INVITE_SINCE = "2026-11-10"
 CONTACT_URL = "https://teai.io/contact"
+MAC_LANDING_PATH = "/mac"
+MAC_LANDING_FILE = Path(__file__).resolve().parent / "pages" / "mac.html"
 GUARD_UPDATE_PATH = "/blog/mamori-guard-homebrew-2026-12"
 GUARD_UPDATE_TITLE = "Mamori Guard：Homebrew更新の誤検出と実績集計を改善"
 GUARD_UPDATE_SUMMARY = "Homebrewの警告文をソフト一覧から除外し、更新済みの項目を変更なしとして記録します。"
 PUBLIC_PATHS = {"/healthz", "/terms", "/robots.txt", "/enter", "/account", "/account/verify",
-                "/newsletter/unsub"}
+                "/newsletter/unsub", MAC_LANDING_PATH}
 MEMBER_COOKIE = "mamori_m"
 MEMBER_TTL = 12 * 3600
 _KEY_BY_HASH = {hashlib.sha256(k.encode()).hexdigest(): v for k, v in KEYS.items()}
@@ -221,6 +223,7 @@ button{{margin-top:.8rem;padding:.6rem 1.2rem;font-size:1rem;border:0;border-rad
 </head><body><main>
 <h1>🛡 守（Mamori）は招待制になりました（{INVITE_SINCE}〜）</h1>
 <p>利用を希望する方は <a href="{CONTACT_URL}">{CONTACT_URL}</a> からご連絡ください。</p>
+<p><a href="{MAC_LANDING_PATH}">開発チーム向けのMac点検・結果の見本</a></p>
 <p>すでに参加している方は、お渡ししたキーをお使いください。</p>
 {err}
 <form method="post" action="/enter"><label for="k">参加者キー</label>
@@ -1366,6 +1369,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         path = urlparse(self.path).path
+        if path == MAC_LANDING_PATH:
+            self._mac_landing(head=True)
+            return
         if INVITE_ONLY and path not in PUBLIC_PATHS and not self._member():
             self.send_response(200 if path == "/" else 401)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -1433,6 +1439,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(render_invite(msg, _safe_next(path if path != "/enter" else "/")))
 
+    def _mac_landing(self, head: bool = False):
+        body = MAC_LANDING_FILE.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self._sec_headers()
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+
     def do_GET(self):
         path = urlparse(self.path).path
         # 動画は1回の再生で多数の Range リクエストが来るため読取制限の対象外
@@ -1452,7 +1468,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/enter":
             return self._invite(200)
         if path == "/robots.txt":
-            return self._send(200, b"User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8")
+            robots = f"User-agent: *\nAllow: {MAC_LANDING_PATH}$\nDisallow: /\n"
+            return self._send(200, robots.encode(), "text/plain; charset=utf-8")
+        if path == MAC_LANDING_PATH:
+            return self._mac_landing()
         if path == "/":
             stats = _stats()
             html = LANDING.replace("__GUARD_UPDATE_SUMMARY__", GUARD_UPDATE_SUMMARY).replace(
